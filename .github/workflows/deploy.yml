@@ -9,6 +9,8 @@ on:
       - "package-lock.json"
       - ".github/workflows/deploy.yml"
   workflow_dispatch: {} # buton "Run workflow" pentru deploy manual
+  # După ce schimbi un secret (ex. ADMIN_TOKEN, parola panoului) rulează acest workflow:
+  # secretele ajung în Worker doar la deploy.
 
 concurrency:
   group: deploy
