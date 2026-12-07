@@ -409,7 +409,13 @@ export async function runSync(baseConfig: Config, kv: KVStore, now = new Date(),
       const inKv = readSavedFeedCodes(await kv.get(KV_KEYS.bappFeedCodes));
       // păstrăm în KV aceeași listă (și pentru sincronizările pornite din GitHub)
       if (!inKv || inKv.savedAt < savedCodes.savedAt) {
-        await kv.put(KV_KEYS.bappFeedCodes, JSON.stringify({ savedAt: savedCodes.savedAt, codes: savedCodes.codes }));
+        // datele de adăugare: cele primite de la panou au prioritate, celelalte se păstrează din KV
+        const added: Record<string, number> = {};
+        for (const c of savedCodes.codes) {
+          const t = savedCodes.added?.[c] ?? inKv?.added?.[c];
+          if (t) added[c] = t;
+        }
+        await kv.put(KV_KEYS.bappFeedCodes, JSON.stringify({ savedAt: savedCodes.savedAt, codes: savedCodes.codes, added }));
       }
     } else {
       savedCodes = await readFeedCodes(kv, config.bapp.expectCodesSavedAt, opts, warnings);

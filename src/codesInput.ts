@@ -4,7 +4,7 @@
  * Conține și categoriile alese pe produs, din același motiv.
  * Format: "gz:" + base64(gzip(JSON { savedAt, codes, categories })). Merge în Worker și în Node 22.
  */
-import type { SavedFeedCodes } from './bapp';
+import { readAdded, type SavedFeedCodes } from './bapp';
 
 export interface CodesPayload extends SavedFeedCodes {
   categories?: Record<string, string>;
@@ -44,12 +44,14 @@ export async function decodeCodesInput(text: string | undefined): Promise<CodesP
   if (!t) return null;
   if (!t.startsWith('gz:')) throw new Error('format necunoscut pentru lista de coduri primită');
   const json = new TextDecoder().decode(await pipe(fromBase64(t.slice(3)), new DecompressionStream('gzip')));
-  const v = JSON.parse(json) as { savedAt?: unknown; codes?: unknown; categories?: unknown };
+  const v = JSON.parse(json) as { savedAt?: unknown; codes?: unknown; categories?: unknown; added?: unknown };
   if (!Array.isArray(v.codes)) throw new Error('lista de coduri primită nu e validă');
   const out: CodesPayload = {
     savedAt: typeof v.savedAt === 'number' ? v.savedAt : 0,
     codes: v.codes.filter((c): c is string => typeof c === 'string'),
   };
+  const added = readAdded(v.added);
+  if (added) out.added = added;
   if (v.categories && typeof v.categories === 'object' && !Array.isArray(v.categories)) {
     out.categories = {};
     for (const [k, c] of Object.entries(v.categories as Record<string, unknown>)) if (typeof c === 'string') out.categories[k] = c;

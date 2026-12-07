@@ -250,6 +250,12 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
               <option value="nocat">Produse noi fără categorie</option>
               <option value="missing">Negăsite la producător</option>
             </select></div>
+          <div class="field"><label for="tech-feed-sort">Ordine</label>
+            <select id="tech-feed-sort">
+              <option value="">Ca în listă</option>
+              <option value="new">Adăugate recent întâi</option>
+              <option value="old">Adăugate demult întâi</option>
+            </select></div>
         </div>
         <div id="tech-feed-pending" class="alert warn hidden"></div>
         <div id="tech-feed-list"></div>
@@ -1016,7 +1022,7 @@ function loadTech(force) {
   $('tech-info').textContent = 'Se încarcă datele producătorului (~3 MB)…';
   tech.loading = Promise.all([
     api('GET', 'bapp-mapping'),
-    api('GET', 'bapp-feed-codes').then(function (r) { tech.feedCodes = r.codes || []; renderTechFeedInfo(); }),
+    api('GET', 'bapp-feed-codes').then(function (r) { tech.feedCodes = r.codes || []; tech.feedAdded = r.added || {}; renderTechFeedInfo(); }),
     api('GET', 'bapp-product-categories').then(function (r) { tech.productCategories = r.categories || {}; tech.catDirty = false; }),
     api('GET', 'bapp').catch(function (e) { if (e.status === 404) return null; throw e; })
   ]).then(function (res) {
@@ -1067,6 +1073,14 @@ function renderFeedList() {
     if (q && normalize(p.code + ' ' + p.supplierCode + ' ' + ((prod && prod.n) || '') + ' ' + p.category).indexOf(q) < 0) return false;
     return true;
   });
+  // data adăugării: cea mai veche dintre codurile din listă care duc la produs (ex. BD60-03280 și BR-BD60-03280)
+  var addedOf = function (code) {
+    var t = 0; (r.sources[code] || [code]).forEach(function (raw) { var x = (tech.feedAdded || {})[raw]; if (x && (!t || x < t)) t = x; });
+    return t;
+  };
+  list.forEach(function (it) { it.added = addedOf(it.p.code); });
+  var sort = $('tech-feed-sort') ? $('tech-feed-sort').value : '';
+  if (sort) list.sort(function (a, b) { var x = a.added || 0, y = b.added || 0; if (!x !== !y) return x ? -1 : 1; return sort === 'new' ? y - x : x - y; });
   var nNew = r.rows.filter(function (p) { return !p.existing; }).length;
   var nNoCat = r.rows.filter(function (p) { return !p.existing && !p.category; }).length;
   root.appendChild(el('p', { class: 'small' }, [
@@ -1091,6 +1105,7 @@ function renderFeedList() {
         it.missing ? null : badge([p.existing ? 'existent' : 'produs nou', p.existing ? 'b-muted' : 'b-info'])]),
       el('td', { 'data-label': 'Nume', text: (prod && prod.n) || '' }),
       el('td', { class: 'num', 'data-label': 'Valori / poze', text: it.missing ? '-' : fmtNum(p.values) + ' / ' + fmtNum(p.photos) }),
+      el('td', { 'data-label': 'Adăugat', class: 'small', title: it.added ? ago(new Date(it.added).toISOString()) : 'Adăugat înainte ca aplicația să țină minte data', text: it.added ? fmtTime(new Date(it.added).toISOString()) : 'înainte de 7 dec. 2026' }),
       catCell,
       el('td', { 'data-label': '' }, [
         it.missing || !prod ? null : el('button', { class: 'btn small', type: 'button', title: 'Descarcă pozele și fișa tehnică PDF de la producător, într-o arhivă .zip', text: 'Poze + fișă (.zip)', onclick: function (ev) { downloadProductFiles(p.code, prod, ev.currentTarget, { format: photoFormat() }); } }),
@@ -1104,7 +1119,7 @@ function renderFeedList() {
     tb.appendChild(tr);
   });
   root.appendChild(el('div', { class: 'table-wrap' }, [el('table', { class: 'cards' }, [
-    el('thead', null, [el('tr', null, [el('th', { text: 'Poză' }), el('th', { text: 'Cod' }), el('th', { text: 'Nume' }), el('th', { class: 'num', text: 'Valori / poze' }), el('th', { text: 'Categorie în feed' }), el('th', { text: '' })])]),
+    el('thead', null, [el('tr', null, [el('th', { text: 'Poză' }), el('th', { text: 'Cod' }), el('th', { text: 'Nume' }), el('th', { class: 'num', text: 'Valori / poze' }), el('th', { text: 'Adăugat' }), el('th', { text: 'Categorie în feed' }), el('th', { text: '' })])]),
     tb
   ])]));
   if (pages > 1) {
@@ -1437,7 +1452,7 @@ function renderFeedPending() {
     again.catch(function (e) { toast('Eroare: ' + e.message); }).then(function () { renderFeedPending(); renderFeedList(); });
   } }));
 }
-['tech-feed-q', 'tech-feed-f'].forEach(function (id) {
+['tech-feed-q', 'tech-feed-f', 'tech-feed-sort'].forEach(function (id) {
   $(id).addEventListener(id === 'tech-feed-q' ? 'input' : 'change', function () { tech.feedPage = 0; renderFeedList(); });
 });
 /** Salvează lista feed-ului (și categoriile nesalvate), apoi pornește sincronizarea. */
@@ -1446,6 +1461,10 @@ function saveFeedCodes(codes, doneMsg) {
     // sync: true = serverul salvează lista și pornește sincronizarea cu lista trimisă direct
     return api('PUT', 'bapp-feed-codes', { codes: codes, sync: true });
   }).then(function (res) {
+    var prevCodes = {}; (tech.feedCodes || []).forEach(function (c) { prevCodes[c] = 1; });
+    var oldAdded = tech.feedAdded || {}; var nextAdded = {};
+    codes.forEach(function (c) { if (oldAdded[c]) nextAdded[c] = oldAdded[c]; else if (!prevCodes[c]) nextAdded[c] = res.savedAt || Date.now(); });
+    tech.feedAdded = nextAdded;
     tech.feedCodes = codes; tech.feedRemove = {};
     renderTechFeedInfo(); renderFeedPending(); renderFeedList();
     var msg = (doneMsg ? doneMsg + ' ' : '') + fmtNum(res.count) + ' coduri salvate.';

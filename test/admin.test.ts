@@ -209,7 +209,7 @@ describe('salvarea listei /date-tehnice.xml pornește sincronizarea cu lista inc
     expect(res.dispatched).toBe(true);
     const body = JSON.parse((f.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
     expect(body.inputs.feed_codes_saved_at).toBe(String(res.savedAt));
-    expect(await decodeCodesInput(body.inputs.feed_codes)).toEqual({ savedAt: res.savedAt, codes: ['BR-1', 'BR-2'], categories: { 'BR-1': 'Cat A', 'BR-X': 'Alta' } });
+    expect(await decodeCodesInput(body.inputs.feed_codes)).toEqual({ savedAt: res.savedAt, codes: ['BR-1', 'BR-2'], added: { 'BR-1': res.savedAt, 'BR-2': res.savedAt }, categories: { 'BR-1': 'Cat A', 'BR-X': 'Alta' } });
   });
 
   it('trimite categoria pusă pe codul din feed (BR-…) chiar dacă în listă e scris codul Braytron', async () => {
@@ -354,19 +354,33 @@ describe('API mapare date tehnice', () => {
 describe('API listă coduri pentru feed', () => {
   it('salvează și întoarce lista', async () => {
     const { kv, call } = setup();
-    expect(await (await call('GET', '/admin/api/bapp-feed-codes')).json()).toEqual({ codes: [], savedAt: 0 });
+    expect(await (await call('GET', '/admin/api/bapp-feed-codes')).json()).toEqual({ codes: [], savedAt: 0, added: {} });
     const r = await call('PUT', '/admin/api/bapp-feed-codes', { codes: ['BR-1', 'BR-2', 'BR-1'] });
     const body = (await r.json()) as { ok: boolean; count: number; savedAt: number };
     expect(body).toMatchObject({ ok: true, count: 2 });
     expect(body.savedAt).toBeGreaterThan(0);
-    expect(JSON.parse(kv.store.get(KV_KEYS.bappFeedCodes)!)).toEqual({ savedAt: body.savedAt, codes: ['BR-1', 'BR-2'] });
-    expect(await (await call('GET', '/admin/api/bapp-feed-codes')).json()).toEqual({ codes: ['BR-1', 'BR-2'], savedAt: body.savedAt });
+    const added = { 'BR-1': body.savedAt, 'BR-2': body.savedAt };
+    expect(JSON.parse(kv.store.get(KV_KEYS.bappFeedCodes)!)).toEqual({ savedAt: body.savedAt, codes: ['BR-1', 'BR-2'], added });
+    expect(await (await call('GET', '/admin/api/bapp-feed-codes')).json()).toEqual({ codes: ['BR-1', 'BR-2'], savedAt: body.savedAt, added });
   });
 
   it('citește și lista salvată în formatul vechi (doar coduri)', async () => {
     const { kv, call } = setup();
     kv.store.set(KV_KEYS.bappFeedCodes, JSON.stringify(['BR-9']));
-    expect(await (await call('GET', '/admin/api/bapp-feed-codes')).json()).toEqual({ codes: ['BR-9'], savedAt: 0 });
+    expect(await (await call('GET', '/admin/api/bapp-feed-codes')).json()).toEqual({ codes: ['BR-9'], savedAt: 0, added: {} });
+  });
+
+  it('ține minte când a intrat fiecare cod; codurile vechi fără dată rămân fără dată', async () => {
+    const { kv, call } = setup();
+    kv.store.set(KV_KEYS.bappFeedCodes, JSON.stringify({ savedAt: 5, codes: ['VECHI'], added: {} })); // din înainte de date
+    const first = (await (await call('PUT', '/admin/api/bapp-feed-codes', { codes: ['VECHI', 'A'] })).json()) as { savedAt: number };
+    await new Promise((r) => setTimeout(r, 5));
+    const second = (await (await call('PUT', '/admin/api/bapp-feed-codes', { codes: ['VECHI', 'A', 'B'] })).json()) as { savedAt: number };
+    const saved = JSON.parse(kv.store.get(KV_KEYS.bappFeedCodes)!);
+    expect(saved.added).toEqual({ A: first.savedAt, B: second.savedAt }); // A își păstrează data, B are data nouă
+    expect(second.savedAt).toBeGreaterThan(first.savedAt);
+    await call('PUT', '/admin/api/bapp-feed-codes', { codes: ['B'] }); // scoase: datele lor dispar
+    expect(JSON.parse(kv.store.get(KV_KEYS.bappFeedCodes)!).added).toEqual({ B: second.savedAt });
   });
 });
 

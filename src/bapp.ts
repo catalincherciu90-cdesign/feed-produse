@@ -780,17 +780,45 @@ export function validateFeedCodes(raw: unknown): string[] {
 export interface SavedFeedCodes {
   savedAt: number;
   codes: string[];
+  /** Momentul (ms) la care fiecare cod a intrat în listă; lipsește pentru codurile adăugate înainte de această funcție. */
+  added?: Record<string, number>;
 }
 
 export function readSavedFeedCodes(raw: string | null): SavedFeedCodes | null {
   if (raw === null) return null;
   const v = JSON.parse(raw) as unknown;
   if (Array.isArray(v)) return { savedAt: 0, codes: v.filter((c): c is string => typeof c === 'string') };
-  const o = v as { savedAt?: unknown; codes?: unknown };
-  return {
+  const o = v as { savedAt?: unknown; codes?: unknown; added?: unknown };
+  const out: SavedFeedCodes = {
     savedAt: typeof o?.savedAt === 'number' ? o.savedAt : 0,
     codes: Array.isArray(o?.codes) ? o.codes.filter((c): c is string => typeof c === 'string') : [],
   };
+  const added = readAdded(o?.added);
+  if (added) out.added = added;
+  return out;
+}
+
+/** Datele de adăugare (cod -> ms), doar valorile valide. */
+export function readAdded(raw: unknown): Record<string, number> | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const out: Record<string, number> = {};
+  for (const [k, t] of Object.entries(raw as Record<string, unknown>)) if (typeof t === 'number' && t > 0) out[k] = t;
+  return out;
+}
+
+/**
+ * Datele de adăugare pentru lista nouă: codurile deja în listă își păstrează data, cele noi primesc `now`.
+ * Codurile vechi, din înainte să existe datele, rămân fără dată (nu inventăm una).
+ */
+export function mergeAdded(codes: string[], prev: SavedFeedCodes | null, now: number): Record<string, number> {
+  const old = new Set(prev?.codes ?? []);
+  const out: Record<string, number> = {};
+  for (const c of codes) {
+    const t = prev?.added?.[c];
+    if (t) out[c] = t;
+    else if (!old.has(c)) out[c] = now;
+  }
+  return out;
 }
 
 /** Validează categoriile alese pe produs (cod -> categorie). */

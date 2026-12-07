@@ -509,7 +509,7 @@ describe('runSync: feed cu date tehnice', () => {
     const s = await runSync(loadConfig(env as Env), kv, new Date(), { sleep: async () => { throw new Error('nu trebuie să aștepte'); } });
     expect(s.techFeed).toMatchObject({ from: 'panou', codes: 1, products: 1 });
     expect(kv.store.get(KV_KEYS.techFeed)).toContain('<Category><![CDATA[Din panou]]></Category>');
-    expect(JSON.parse(kv.store.get(KV_KEYS.bappFeedCodes)!)).toEqual({ savedAt: 900, codes: ['0012'] }); // KV primește lista
+    expect(JSON.parse(kv.store.get(KV_KEYS.bappFeedCodes)!)).toEqual({ savedAt: 900, codes: ['0012'], added: {} }); // KV primește lista
     vi.unstubAllGlobals();
   });
 

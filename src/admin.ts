@@ -6,7 +6,7 @@ import { ADMIN_HTML, ADMIN_JS } from './adminPage';
 import { KV_KEYS } from './kv';
 import { LIMITS, parseOverrides, validateOverride, validateSettings, validateSku } from './rules';
 import { dispatchSync, type TriggerEnv } from './trigger';
-import { defaultMapping, readSavedFeedCodes, UNCERTAIN_RULES, validateFeedCodes, validateMapping, validateProductCategories } from './bapp';
+import { defaultMapping, mergeAdded, readSavedFeedCodes, UNCERTAIN_RULES, validateFeedCodes, validateMapping, validateProductCategories } from './bapp';
 import { TEAMSHARE_COLUMNS } from './teamshareColumns';
 import { syncInputs } from './syncInputs';
 import { AUTO_SYNC_HOURS, readAutoSync, readAutoSyncState, validateAutoSync } from './autoSync';
@@ -212,19 +212,20 @@ export async function handleAdmin(
 
       case 'GET /admin/api/bapp-feed-codes': {
         const saved = readSavedFeedCodes(await kv.get(KV_KEYS.bappFeedCodes));
-        return json({ codes: saved?.codes ?? [], savedAt: saved?.savedAt ?? 0 });
+        return json({ codes: saved?.codes ?? [], savedAt: saved?.savedAt ?? 0, added: saved?.added ?? {} });
       }
 
       case 'PUT /admin/api/bapp-feed-codes': {
         const body = await readBody(req, 512 * 1024);
         const codes = validateFeedCodes(body);
         const savedAt = Date.now();
-        await kv.put(KV_KEYS.bappFeedCodes, JSON.stringify({ savedAt, codes }));
+        const added = mergeAdded(codes, readSavedFeedCodes(await kv.get(KV_KEYS.bappFeedCodes)), savedAt);
+        await kv.put(KV_KEYS.bappFeedCodes, JSON.stringify({ savedAt, codes, added }));
         if ((body as { sync?: unknown })?.sync !== true) return json({ ok: true, count: codes.length, savedAt });
         // Pornește imediat sincronizarea și îi dă lista direct (fără să mai aștepte KV).
         // Fără pauza de 60 s: o rulare nouă o înlocuiește pe cea care încă așteaptă, deci contează ultima listă.
         try {
-          await dispatchSync(env, fetchFn, await syncInputs(kv, { savedAt, codes }));
+          await dispatchSync(env, fetchFn, await syncInputs(kv, { savedAt, codes, added }));
           await kv.put(KV_KEYS.lastDispatch, String(Date.now()), { expirationTtl: 120 });
           return json({ ok: true, count: codes.length, savedAt, dispatched: true });
         } catch (e) {

@@ -109,6 +109,8 @@ Tab-ul **Date tehnice** din panou generează un fișier `.xlsx` în formatul de 
 
 **Feed pentru importul în site:** `https://feed.spotvisionelectric.ro/date-tehnice.xml`. Conține **doar produsele din lista salvată** în panou (butonul „Salvează lista de mai sus pentru feed”), cu aceeași mapare și aceleași traduceri ca fișierul `.xlsx`, și se regenerează la fiecare „Sincronizează acum”. Dacă feed-ul producătorului nu răspunde, se folosesc ultimele date bune.
 
+**Data adăugării în feed:** lista „Produse în feed” are coloana **„Adăugat”**, cu data și ora la care produsul a intrat în listă, și ordinea „Adăugate recent întâi / demult întâi”. Data se salvează cu lista (`added` în `admin:bapp-feed-codes`): un produs scos și pus din nou primește data nouă. Produsele adăugate înainte de 7 dec. 2026 nu au dată (apar „înainte de 7 dec. 2026”). Data nu apare în `/date-tehnice.xml`, ca importul Teamshare să nu primească o coloană necunoscută.
+
 **Codul produsului în feed:** poți scrie fie codul tău, fie codul Braytron. Un produs care există deja pe site apare cu codul tău legat de el. Un produs nou primește automat prefixul din Mapare (implicit `BR-`): `BD60-03280` devine `BR-BD60-03280`, iar codul Braytron rămâne în coloana „Cod Furnizor”.
 
 **Categoria pe produs:** în lista „Produse în feed”, fiecare produs are o căsuță de căutare a categoriei: scrii o parte din nume (de exemplu „sina mag”; fără diacritice, cuvintele în orice ordine) și alegi din categoriile site-ului; × golește alegerea. Alegi categoria, apoi **„Salvează și regenerează feed-ul”** din bara galbenă (sau „Renunță”). La un produs existent, o categorie aleasă aici înlocuiește la import categoria de pe site; „Rămâne cea actuală” nu o schimbă.
