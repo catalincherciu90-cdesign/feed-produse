@@ -1907,6 +1907,8 @@ function resetMapping() {
 }
 
 // ---------- Tab „Feed Metalico” ----------
+// Pozele vin de pe workers.dev: găzduirea domeniului propriu nu trimite /poze/ mai departe la Worker.
+var PHOTO_BASE = 'https://feed-produse.catalincherciu90.workers.dev/poze/metalico/';
 var met = { data: null, loading: null, settings: null, dirty: false, limit: 100 };
 function metCode(c) { return (met.settings.prefix || '') + String(c).trim().replace(/\s+/g, ' '); }
 function loadMetalico(force) {
@@ -2028,8 +2030,8 @@ function renderMetList() {
     return el('tr', { style: inFeed ? null : 'opacity:.55' }, [
       el('td', { 'data-label': 'În feed' }, [cb]),
       el('td', { 'data-label': 'Poză', class: 'thumb-cell' }, [p.p && p.p.length
-        ? el('a', { href: '/poze/metalico/' + p.p[0], target: '_blank', rel: 'noopener', title: p.p.length + (p.p.length === 1 ? ' poză' : ' poze') }, [
-            el('img', { class: 'thumb', loading: 'lazy', alt: p.c, src: '/poze/metalico/' + p.p[0] }),
+        ? el('a', { href: PHOTO_BASE + p.p[0], target: '_blank', rel: 'noopener', title: p.p.length + (p.p.length === 1 ? ' poză' : ' poze') }, [
+            el('img', { class: 'thumb', loading: 'lazy', alt: p.c, src: PHOTO_BASE + p.p[0] }),
             p.p.length > 1 ? el('div', { class: 'small muted', text: '+' + (p.p.length - 1) }) : null])
         : el('span', { class: 'small muted', text: 'fără poză' })]),
       el('td', { class: 'code', 'data-label': 'Cod pe site' }, [metCode(p.c)]),
