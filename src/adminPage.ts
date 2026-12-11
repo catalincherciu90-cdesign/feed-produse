@@ -301,6 +301,15 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
           <div class="field"><label for="met-prefix">Prefixul codului pe site</label><input id="met-prefix" type="text" maxlength="10" style="width:110px"></div>
           <div class="grow small muted" id="met-example" style="align-self:end"></div>
         </div>
+        <details style="margin-top:12px">
+          <summary><strong>Păstrează în feed doar anumite coduri</strong></summary>
+          <label for="met-only" style="margin-top:8px">Codurile Metalico, câte unul pe rând (poți lipi coloana de coduri din Excel); restul produselor ies din feed</label>
+          <textarea id="met-only" rows="6" placeholder="FPK 405 06 PG&#10;KA90 410 08 PG&#10;DKL 40 PG"></textarea>
+          <div class="row" style="margin-top:8px">
+            <button class="btn" type="button" id="met-only-apply">Păstrează doar aceste coduri</button>
+            <span id="met-only-info" class="small"></span>
+          </div>
+        </details>
         <div class="row" style="margin-top:10px">
           <button class="btn primary" type="button" id="met-save">Salvează și sincronizează</button>
           <span id="met-dirty" class="small"></span>
@@ -2047,6 +2056,30 @@ function renderMetList() {
   ])]));
   if (hits.length > met.limit) root.appendChild(el('button', { class: 'btn', type: 'button', style: 'margin-top:10px', text: 'Arată încă 100', onclick: function () { met.limit += 100; renderMetList(); } }));
 }
+// Coduri scrise altfel în lista de prețuri decât în catalog
+var MET_ALIASES = { 'DKL 40 PG': 'DKL 400 PG', 'DKL 50 PG': 'DKL 500 PG', 'DKL 60 PG': 'DKL 600 PG' };
+$('met-only-apply').addEventListener('click', function () {
+  if (!met.data) return;
+  var norm = function (s) { return String(s).toUpperCase().replace(/\s+/g, ' ').trim(); };
+  var byCode = {}, pre = norm(met.settings.prefix || '');
+  met.data.products.forEach(function (p) { byCode[norm(p.c)] = p.c; });
+  var keep = {}, missing = [];
+  // un cod pe rând (codurile Metalico au spații), sau separate prin virgulă / punct și virgulă / tab
+  $('met-only').value.split(/[\n\r,;\t]+/).map(norm).filter(Boolean).forEach(function (c) {
+    if (pre && c.indexOf(pre) === 0 && !byCode[c]) c = norm(c.slice(pre.length));
+    if (MET_ALIASES[c]) c = MET_ALIASES[c];
+    if (byCode[c]) keep[byCode[c]] = true; else if (missing.indexOf(c) < 0) missing.push(c);
+  });
+  var n = Object.keys(keep).length, info = $('met-only-info'); clear(info);
+  if (!n) { info.textContent = 'Niciun cod recunoscut.'; info.style.color = 'var(--bad)'; return; }
+  met.settings.excluded = met.data.products.map(function (p) { return p.c; }).filter(function (c) { return !keep[c]; });
+  info.style.color = '';
+  info.appendChild(el('span', { style: 'color:var(--ok)', text: fmtNum(n) + ' produse rămân în feed. ' }));
+  if (missing.length) info.appendChild(el('span', { style: 'color:var(--bad)', text: 'Negăsite în catalog: ' + missing.join(', ') + '. ' }));
+  info.appendChild(document.createTextNode('Apasă „Salvează și sincronizează”.'));
+  $('met-show').value = 'in'; met.limit = 100;
+  metSetDirty(); renderMetList();
+});
 $('met-enabled').addEventListener('change', function () { if (!met.settings) return; met.settings.enabled = $('met-enabled').checked; metSetDirty(); });
 $('met-prefix').addEventListener('input', function () {
   if (!met.settings) return;
