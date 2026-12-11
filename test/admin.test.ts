@@ -403,7 +403,7 @@ describe('tab-ul Feed Metalico', () => {
     const d = (await res.json()) as { settings: { enabled: boolean; prefix: string }; products: { c: string }[]; example: string };
     expect(d.settings).toMatchObject({ enabled: false, prefix: 'MT-' });
     expect(d.products.length).toBeGreaterThan(1500);
-    expect(d.example).toBe('MT-FPK-405-06-PG');
+    expect(d.example).toBe('MT-FPK 405 06 PG');
   });
 
   it('salvează setările și pornește sincronizarea cu ele incluse, chiar fără listă Braytron', async () => {

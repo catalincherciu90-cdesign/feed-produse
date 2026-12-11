@@ -51,13 +51,14 @@ describe('buildMetalicoRows', () => {
   });
 
   it('construiește codul, coloanele, descrierea și categoria pe familie', () => {
-    expect(metalicoCode('MT-', 'FPK 405 06 PG')).toBe('MT-FPK-405-06-PG');
+    expect(metalicoCode('MT-', 'FPK 405 06 PG')).toBe('MT-FPK 405 06 PG');
+    expect(metalicoCode('', ' C 4141A.60  20 PG ')).toBe('C 4141A.60 20 PG'); // prefix gol: codul exact al producătorului
     const rows = buildMetalicoRows(on({ categories: { 'Jgheaburi de cabluri': 'Jgheaburi/Metalice' }, excluded: ['FPK 410 06 PG'] }));
     expect(rows.length).toBe(METALICO.products.length - 1);
     expect(rows.find((r) => r.supplierCode === 'FPK 410 06 PG')).toBeUndefined();
     const r = rows.find((x) => x.supplierCode === 'FPK 405 06 PG')!;
     expect(r.cells).toMatchObject({
-      ProductCode: 'MT-FPK-405-06-PG',
+      ProductCode: 'MT-FPK 405 06 PG',
       BrandName: 'Metalico',
       'Cod Furnizor: - P39324': 'FPK 405 06 PG',
       'Latime - P39736': '50 mm',
@@ -121,7 +122,7 @@ describe('runSync: Metalico în /date-tehnice.xml', () => {
     expect(s.techFeed).toMatchObject({ products: 1, metalico: METALICO.products.length });
     const xml = kv.store.get(KV_KEYS.techFeed)!;
     expect(xml).toContain('<Product_Code><![CDATA[BR-0012]]></Product_Code>');
-    expect(xml).toContain('<Product_Code><![CDATA[MT-FPK-405-06-PG]]></Product_Code>');
+    expect(xml).toContain('<Product_Code><![CDATA[MT-FPK 405 06 PG]]></Product_Code>');
     expect(xml).toContain('<BrandName><![CDATA[Metalico]]></BrandName>');
   });
 
@@ -132,7 +133,7 @@ describe('runSync: Metalico în /date-tehnice.xml', () => {
     const s = await runSync(loadConfig({ ...env, FEED_CODES_INPUT: input! } as Env), kv);
     vi.unstubAllGlobals();
     expect(s.techFeed).toMatchObject({ codes: 0, products: 0, metalico: METALICO.products.length });
-    expect(kv.store.get(KV_KEYS.techFeed)).toContain('MET-FPK-405-06-PG');
+    expect(kv.store.get(KV_KEYS.techFeed)).toContain('MET-FPK 405 06 PG');
     expect(kv.store.has(KV_KEYS.bappFeedCodes)).toBe(false); // comanda fără listă nu scrie o listă goală
   });
 

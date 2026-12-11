@@ -305,7 +305,7 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
           <button class="btn primary" type="button" id="met-save">Salvează și sincronizează</button>
           <span id="met-dirty" class="small"></span>
         </div>
-        <p class="help">În feed, fiecare produs are: cod (prefix + codul Metalico), denumire, producător, cod furnizor, tip produs, caracteristicile pe coloanele Teamshare, greutate și o descriere cu toate caracteristicile. Fără preț și fără stoc: le pui pe site separat.</p>
+        <p class="help">În feed, fiecare produs are: cod (prefix + codul Metalico, cu spațiile lui; lasă prefixul gol pentru codul exact al producătorului), denumire, producător, cod furnizor, tip produs, caracteristicile pe coloanele Teamshare, greutate și o descriere cu toate caracteristicile. Fără preț și fără stoc: le pui pe site separat.</p>
       </div>
       <details class="card" id="met-cats-box" open>
         <summary><strong>Categoria pe site, pentru fiecare familie</strong></summary>
@@ -475,6 +475,10 @@ state.syncing = null; // { since, prevStartedAt, timer }
 function syncButton(text, disabled) { var b = $('sync'); b.textContent = text; b.disabled = !!disabled; }
 $('sync').addEventListener('click', function () {
   if (state.syncing) return;
+  // Setările Metalico nesalvate ar fi ignorate: le salvăm (salvarea pornește și sincronizarea).
+  if (typeof met !== 'undefined' && met.dirty && met.settings) {
+    if (confirm('Ai modificări nesalvate în Feed Metalico. Le salvez și pornesc sincronizarea cu ele?')) { $('met-save').click(); return; }
+  }
   var prev = state.overview && state.overview.status ? state.overview.status.startedAt : null;
   syncButton('Se pornește…', true);
   api('POST', 'sync').then(function () {
@@ -1904,7 +1908,7 @@ function resetMapping() {
 
 // ---------- Tab „Feed Metalico” ----------
 var met = { data: null, loading: null, settings: null, dirty: false, limit: 100 };
-function metCode(c) { return (met.settings.prefix || '') + String(c).trim().replace(/\s+/g, '-'); }
+function metCode(c) { return (met.settings.prefix || '') + String(c).trim().replace(/\s+/g, ' '); }
 function loadMetalico(force) {
   if (!state.token) return Promise.resolve();
   if (met.loading) return met.loading;

@@ -24,7 +24,7 @@ export interface MetalicoSettings {
   savedAt: number;
   /** produsele Metalico intră în /date-tehnice.xml */
   enabled: boolean;
-  /** prefixul codului tău, ex. „MT-” -> MT-FPK-405-06-PG */
+  /** prefixul codului tău, ex. „MT-” -> MT-FPK 405 06 PG; gol = codul producătorului */
   prefix: string;
   /** codurile Metalico scoase din feed */
   excluded: string[];
@@ -40,9 +40,9 @@ export function defaultMetalicoSettings(): MetalicoSettings {
   return { savedAt: 0, enabled: false, prefix: DEFAULT_METALICO_PREFIX, excluded: [], categories: {} };
 }
 
-/** Codul din feed: prefix + codul producătorului, cu spațiile înlocuite de „-” (FPK 405 06 PG -> MT-FPK-405-06-PG). */
+/** Codul din feed: prefix + codul producătorului, cu spațiile lui (FPK 405 06 PG -> MT-FPK 405 06 PG). */
 export function metalicoCode(prefix: string, code: string): string {
-  return prefix + code.trim().replace(/\s+/g, '-');
+  return prefix + code.trim().replace(/\s+/g, ' ');
 }
 
 const KNOWN_CODES = new Set(METALICO.products.map((p) => p.c));
