@@ -19,6 +19,11 @@ GH_REF = "claude/happy-cray-ubjmi1"
 #   [triggers]
 #   crons = ["17 * * * *"]
 
+# Fișiere statice (pozele Metalico din public/poze/metalico), servite direct de Cloudflare,
+# fără să consume timp de CPU al Worker-ului.
+[assets]
+directory = "./public"
+
 [[kv_namespaces]]
 binding = "FEED_KV"
 id = "PUNE_AICI_ID_KV"

@@ -294,7 +294,7 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
     <section id="tab-metalico" class="hidden">
       <div class="card">
         <h2>Feed Metalico</h2>
-        <p class="muted small">Jgheaburi de cabluri și accesorii Metalico, extrase din catalogul și fișa generală PDF ale producătorului (fără prețuri, fără poze). Produsele pornite intră în același feed cu datele tehnice Braytron.</p>
+        <p class="muted small">Jgheaburi de cabluri și accesorii Metalico, extrase din catalogul și fișa generală PDF ale producătorului (fără prețuri). Pozele sunt pe familii de produse, unde le avem. Produsele pornite intră în același feed cu datele tehnice Braytron.</p>
         <p id="met-info" class="small">Se încarcă…</p>
         <label style="display:flex;align-items:center;gap:8px;font-weight:600;margin:6px 0"><input type="checkbox" id="met-enabled" style="width:auto;margin:0"> Trimite produsele Metalico în /date-tehnice.xml</label>
         <div class="toolbar" style="margin-top:10px">
@@ -305,7 +305,7 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
           <button class="btn primary" type="button" id="met-save">Salvează și sincronizează</button>
           <span id="met-dirty" class="small"></span>
         </div>
-        <p class="help">În feed, fiecare produs are: cod (prefix + codul Metalico, cu spațiile lui; lasă prefixul gol pentru codul exact al producătorului), denumire, producător, cod furnizor, tip produs, caracteristicile pe coloanele Teamshare, greutate și o descriere cu toate caracteristicile. Fără preț și fără stoc: le pui pe site separat.</p>
+        <p class="help">În feed, fiecare produs are: cod (prefix + codul Metalico, cu spațiile lui; lasă prefixul gol pentru codul exact al producătorului), denumire, producător, cod furnizor, tip produs, caracteristicile pe coloanele Teamshare, greutate, poze (unde avem) și o descriere cu toate caracteristicile. Fără preț și fără stoc: le pui pe site separat.</p>
       </div>
       <details class="card" id="met-cats-box" open>
         <summary><strong>Categoria pe site, pentru fiecare familie</strong></summary>
@@ -318,7 +318,7 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
           <div class="grow"><label for="met-q">Caută după cod sau nume (mai multe coduri: separă-le prin virgulă)</label><input id="met-q" type="search" placeholder="ex. FPK 405 06 PG, KA90 410 08 PG"></div>
           <div class="field"><label for="met-fam">Familie</label><select id="met-fam"><option value="">Toate</option></select></div>
           <div class="field"><label for="met-show">Arată</label>
-            <select id="met-show"><option value="">Toate</option><option value="in">Doar în feed</option><option value="out">Doar scoase</option></select></div>
+            <select id="met-show"><option value="">Toate</option><option value="in">Doar în feed</option><option value="out">Doar scoase</option><option value="photo">Cu poze</option><option value="nophoto">Fără poze</option></select></div>
         </div>
         <div id="met-list-info" class="muted small" style="margin-bottom:8px"></div>
         <div id="met-list"></div>
@@ -1942,7 +1942,7 @@ function renderMetInfo() {
   var noCat = met.families.filter(function (f) { return !met.settings.categories[f.name]; }).length;
   root.appendChild(badge(met.settings.enabled ? ['pornit', 'b-ok'] : ['oprit', 'b-muted']));
   root.appendChild(document.createTextNode(' ' + fmtNum(total) + ' produse Metalico · ' + (met.settings.enabled ? fmtNum(total - out) + ' intră în feed' : 'niciunul în feed cât timp e oprit (' + fmtNum(total - out) + ' bifate)') + (out ? ', ' + fmtNum(out) + ' scoase' : '') +
-    ' · ' + (noCat ? noCat + ' familii fără categorie' : 'toate familiile au categorie') + ' · Link: '));
+    ' · ' + fmtNum(met.data.products.filter(function (p) { return p.p && p.p.length; }).length) + ' cu poze · ' + (noCat ? noCat + ' familii fără categorie' : 'toate familiile au categorie') + ' · Link: '));
   root.appendChild(el('a', { href: FEED_ORIGIN + '/date-tehnice.xml', target: '_blank', rel: 'noopener', text: FEED_ORIGIN + '/date-tehnice.xml' }));
   var st = state.overview && state.overview.status && state.overview.status.techFeed;
   if (st) root.appendChild(document.createTextNode(' · la ultima sincronizare: ' + fmtNum(st.metalico || 0) + ' produse Metalico în feed'));
@@ -1993,6 +1993,8 @@ function metFiltered() {
     if (fam && p.f !== fam) return false;
     if (show === 'in' && ex[p.c]) return false;
     if (show === 'out' && !ex[p.c]) return false;
+    if (show === 'photo' && !(p.p && p.p.length)) return false;
+    if (show === 'nophoto' && p.p && p.p.length) return false;
     return true;
   });
   var st = searchTerms($('met-q').value);
@@ -2025,6 +2027,11 @@ function renderMetList() {
     var cat = met.settings.categories[p.f];
     return el('tr', { style: inFeed ? null : 'opacity:.55' }, [
       el('td', { 'data-label': 'În feed' }, [cb]),
+      el('td', { 'data-label': 'Poză', class: 'thumb-cell' }, [p.p && p.p.length
+        ? el('a', { href: '/poze/metalico/' + p.p[0], target: '_blank', rel: 'noopener', title: p.p.length + (p.p.length === 1 ? ' poză' : ' poze') }, [
+            el('img', { class: 'thumb', loading: 'lazy', alt: p.c, src: '/poze/metalico/' + p.p[0] }),
+            p.p.length > 1 ? el('div', { class: 'small muted', text: '+' + (p.p.length - 1) }) : null])
+        : el('span', { class: 'small muted', text: 'fără poză' })]),
       el('td', { class: 'code', 'data-label': 'Cod pe site' }, [metCode(p.c)]),
       el('td', { class: 'code', 'data-label': 'Cod Metalico' }, [p.c]),
       el('td', { 'data-label': 'Denumire' }, [el('div', { text: p.n }), el('div', { class: 'small muted', text: metSpecs(p) })]),
@@ -2033,7 +2040,7 @@ function renderMetList() {
   });
   if (!rows.length) { root.appendChild(el('p', { class: 'muted small', text: 'Niciun produs pentru filtrul ales.' })); return; }
   root.appendChild(el('div', { class: 'table-wrap' }, [el('table', { class: 'cards' }, [
-    el('thead', null, [el('tr', null, ['În feed', 'Cod pe site', 'Cod Metalico', 'Denumire și caracteristici', 'Familie / categorie'].map(function (t) { return el('th', { text: t }); }))]),
+    el('thead', null, [el('tr', null, ['În feed', 'Poză', 'Cod pe site', 'Cod Metalico', 'Denumire și caracteristici', 'Familie / categorie'].map(function (t) { return el('th', { text: t }); }))]),
     el('tbody', null, rows)
   ])]));
   if (hits.length > met.limit) root.appendChild(el('button', { class: 'btn', type: 'button', style: 'margin-top:10px', text: 'Arată încă 100', onclick: function () { met.limit += 100; renderMetList(); } }));

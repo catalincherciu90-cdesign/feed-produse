@@ -5,6 +5,7 @@ on:
     paths:
       - "src/**"
       - "data/**"
+      - "public/**"
       - "wrangler.toml"
       - "package.json"
       - "package-lock.json"

@@ -16,9 +16,17 @@ export interface MetalicoProduct {
   t: string;
   /** caracteristicile cu valoare (eticheta din fișa generală -> valoare) */
   v: Record<string, string>;
+  /** pozele (fișiere din public/poze/metalico), prima e cea principală; lipsește dacă nu avem poze */
+  p?: string[];
 }
 
-export const METALICO: { source: string; fields: string[]; products: MetalicoProduct[] } = data;
+/**
+ * Adresa pozelor în feed: pe workers.dev, ca Teamshare să le descarce direct (găzduirea din fața
+ * domeniului propriu are o protecție anti-bot care poate răspunde cu o pagină HTML).
+ */
+export const METALICO_PHOTO_BASE = 'https://feed-produse.catalincherciu90.workers.dev/poze/metalico/';
+
+export const METALICO: { source: string; fields: string[]; products: MetalicoProduct[] } = data as typeof METALICO;
 
 export interface MetalicoSettings {
   savedAt: number;
@@ -146,6 +154,10 @@ export function buildMetalicoRows(settings: MetalicoSettings, products: Metalico
       items.push(describe(label, value));
       const col = METALICO_COLUMNS[label];
       if (col) cells[col.column] = value + (col.unit ?? '');
+    }
+    if (p.p?.length) {
+      cells['ProductImage - P39360'] = METALICO_PHOTO_BASE + p.p[0];
+      if (p.p.length > 1) cells['AddImages - P39379'] = p.p.slice(1).map((f) => METALICO_PHOTO_BASE + f).join('#');
     }
     const kg = p.v['Greutate (kg)'];
     if (kg) cells.Weight = kg.replace(',', '.');

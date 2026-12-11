@@ -36,6 +36,13 @@ describe('date Metalico', () => {
     expect(JSON.stringify(METALICO)).not.toMatch(/pre[tț]/i);
   });
 
+  it('fiecare poză din date există în public/poze/metalico', async () => {
+    const { existsSync } = await import('node:fs');
+    const all = new Set(METALICO.products.flatMap((p) => p.p ?? []));
+    expect(all.size).toBeGreaterThan(90);
+    for (const f of all) expect(existsSync(new URL('../public/poze/metalico/' + f, import.meta.url)), f).toBe(true);
+  });
+
   it('folosește doar coloane care există în șablonul Teamshare', () => {
     const cols = new Set(TEAMSHARE_COLUMNS);
     for (const c of Object.values(METALICO_COLUMNS)) expect(cols.has(c.column), c.column).toBe(true);
@@ -68,6 +75,14 @@ describe('buildMetalicoRows', () => {
       Category: 'Jgheaburi/Metalice',
     });
     expect(r.cells.Description).toContain('<li>Lățime: 50 mm</li>');
+    expect(r.cells['ProductImage - P39360']).toBeUndefined(); // FPK nu are poze: rămâne fără
+    const w = rows.find((x) => x.supplierCode === 'WBH 10 PG')!;
+    expect(w.cells['ProductImage - P39360']).toBe('https://feed-produse.catalincherciu90.workers.dev/poze/metalico/wbh-1.jpg');
+    expect(w.cells['AddImages - P39379']).toBe(
+      'https://feed-produse.catalincherciu90.workers.dev/poze/metalico/wbh-2.jpg#https://feed-produse.catalincherciu90.workers.dev/poze/metalico/wbh-montaj.jpg',
+    );
+    const k = rows.find((x) => x.supplierCode === 'KA90 610 08 PG')!;
+    expect(k.cells['ProductImage - P39360']).toMatch(/ka90-h60\.jpg$/); // poza după înălțime (H60)
     expect(r.cells.Description).toContain('<li>Înălțime laterală: 40 mm</li>');
   });
 });
