@@ -8,6 +8,7 @@ import { celDecision, celStockFor, clientDecision, hasValidPrice, type CelStockR
 import { isValidGtin } from './ean';
 import { getJson, KV_KEYS, type KVStore } from './kv';
 import { parseOverrides, validateSettings, type Overrides, type Settings } from './rules';
+import { appendRows, buildMetalicoRows, readMetalicoSettings } from './metalico';
 import { buildImportTable, buildTechFeedXml, defaultMapping, readSavedFeedCodes, translateValue, validateMapping, type BappData, type SavedFeedCodes } from './bapp';
 import { parseBapp } from './bappParse';
 import { decodeCodesInput, type CodesPayload } from './codesInput';
@@ -36,7 +37,7 @@ export interface SyncStatus {
     fieldsUsed: Record<string, string | undefined>;
   };
   celFeed?: { products: number; orderable: number; blockedNoPrice: number; bytes: number };
-  techFeed?: { from?: 'panou' | 'kv'; codes: number; products: number; missing: number; columns: number; bytes: number };
+  techFeed?: { from?: 'panou' | 'kv'; codes: number; products: number; missing: number; metalico?: number; columns: number; bytes: number };
   bapp?: { products: number; linked: number; byCode: number; byEan: number; changed: boolean; bytes: number; error?: string };
   facebookFeed?: { included: number; inStock: number; skipped: { noPrice: number; noLink: number; noImage: number }; bytes: number };
   cel?: {
@@ -404,6 +405,10 @@ export async function runSync(baseConfig: Config, kv: KVStore, now = new Date(),
     } catch (e) {
       warnings.push(`Lista de coduri primită de la panou nu a putut fi citită (${e instanceof Error ? e.message : String(e)}); am folosit lista salvată.`);
     }
+    // Setările Metalico: din comanda panoului, altfel din KV.
+    const metalicoSettings = savedCodes?.metalico ?? readMetalicoSettings(await kv.get(KV_KEYS.metalico));
+    // Comanda fără listă (savedAt 0, nicio listă salvată în panou) aduce doar setările Metalico.
+    if (savedCodes && savedCodes.savedAt === 0 && !savedCodes.codes.length) savedCodes = null;
     if (savedCodes) {
       codesFrom = 'panou';
       const inKv = readSavedFeedCodes(await kv.get(KV_KEYS.bappFeedCodes));
@@ -421,32 +426,41 @@ export async function runSync(baseConfig: Config, kv: KVStore, now = new Date(),
       savedCodes = await readFeedCodes(kv, config.bapp.expectCodesSavedAt, opts, warnings);
     }
     const feedCodes = savedCodes?.codes;
-    if (feedCodes) {
+    const metalicoRows = buildMetalicoRows(metalicoSettings);
+    // Și când Metalico a fost oprit din panou (savedAt > 0), ca produsele lui să iasă din feed.
+    if (feedCodes || metalicoRows.length || metalicoSettings.savedAt > 0) {
       try {
-        if (!bappData) bappData = await getJson<BappData>(kv, KV_KEYS.bappData); // ultima versiune bună
-        if (!bappData) throw new Error('nu există date de la producător (setează BAPP_FEED_URL)');
-        let mapping = defaultMapping();
-        const savedMapping = await getJson<unknown>(kv, KV_KEYS.bappMapping);
-        if (savedMapping) mapping = validateMapping(savedMapping, TEAMSHARE_COLUMNS);
-        const productCategories =
-          savedCodes?.categories ?? (await getJson<Record<string, string>>(kv, KV_KEYS.bappProductCategories)) ?? {};
-        const table = buildImportTable(feedCodes, bappData, { ...mapping, productCategories }, translateValue, TEAMSHARE_COLUMNS);
-        const xml = buildTechFeedXml(table.rows);
+        let braytron: ReturnType<typeof buildImportTable> | null = null;
+        if (feedCodes?.length) braytron = await braytronTable(feedCodes);
+        const rows = appendRows(braytron?.rows ?? null, metalicoRows.map((r) => r.cells), TEAMSHARE_COLUMNS);
+        const xml = buildTechFeedXml(rows);
         await kv.put(KV_KEYS.techFeed, xml);
         status.techFeed = {
           from: codesFrom,
-          codes: feedCodes.length,
-          products: table.perProduct.length,
-          missing: table.missing.length,
-          columns: table.rows[0].length,
+          codes: feedCodes?.length ?? 0,
+          products: braytron?.perProduct.length ?? 0,
+          missing: braytron?.missing.length ?? 0,
+          metalico: metalicoRows.length,
+          columns: rows[0].length,
           bytes: xml.length,
         };
-        if (table.missing.length) {
-          warnings.push(`Feed date tehnice: ${table.missing.length} coduri negăsite la producător (ex. ${table.missing.slice(0, 5).join(', ')}).`);
+        if (braytron?.missing.length) {
+          warnings.push(`Feed date tehnice: ${braytron.missing.length} coduri negăsite la producător (ex. ${braytron.missing.slice(0, 5).join(', ')}).`);
         }
       } catch (e) {
         warnings.push(`Feed-ul cu date tehnice nu a fost actualizat: ${e instanceof Error ? e.message : String(e)}`);
       }
+    }
+    /** Tabelul Braytron pentru codurile alese (aceeași mapare și aceleași traduceri ca fișierul .xlsx). */
+    async function braytronTable(codes: string[]) {
+      if (!bappData) bappData = await getJson<BappData>(kv, KV_KEYS.bappData); // ultima versiune bună
+      if (!bappData) throw new Error('nu există date de la producător (setează BAPP_FEED_URL)');
+      let mapping = defaultMapping();
+      const savedMapping = await getJson<unknown>(kv, KV_KEYS.bappMapping);
+      if (savedMapping) mapping = validateMapping(savedMapping, TEAMSHARE_COLUMNS);
+      const productCategories =
+        savedCodes?.categories ?? (await getJson<Record<string, string>>(kv, KV_KEYS.bappProductCategories)) ?? {};
+      return buildImportTable(codes, bappData, { ...mapping, productCategories }, translateValue, TEAMSHARE_COLUMNS);
     }
 
     // 2c. Lista de produse pentru panou

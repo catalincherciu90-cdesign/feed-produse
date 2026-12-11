@@ -9,6 +9,9 @@ import { dispatchSync, type TriggerEnv } from './trigger';
 import { defaultMapping, mergeAdded, readSavedFeedCodes, UNCERTAIN_RULES, validateFeedCodes, validateMapping, validateProductCategories } from './bapp';
 import { TEAMSHARE_COLUMNS } from './teamshareColumns';
 import { syncInputs } from './syncInputs';
+import { METALICO, METALICO_COLUMNS, metalicoCode, readMetalicoSettings, validateMetalicoSettings } from './metalico';
+
+let metalicoProductsJson: string | undefined;
 import { AUTO_SYNC_HOURS, readAutoSync, readAutoSyncState, validateAutoSync } from './autoSync';
 
 export interface AdminEnv extends TriggerEnv {
@@ -244,6 +247,32 @@ export async function handleAdmin(
         return json({ ok: true, count: Object.keys(categories).length });
       }
 
+      case 'GET /admin/api/metalico': {
+        const settings = readMetalicoSettings(await kv.get(KV_KEYS.metalico));
+        // Lista (~0,5 MB) se transformă în text o singură dată pe instanță (limita de CPU a planului gratuit).
+        metalicoProductsJson ??= JSON.stringify(METALICO.products);
+        return raw(
+          `{"settings":${JSON.stringify(settings)},"products":${metalicoProductsJson},"columns":${JSON.stringify(METALICO_COLUMNS)},` +
+            `"example":${JSON.stringify(metalicoCode(settings.prefix, METALICO.products[0].c))}}`,
+        );
+      }
+
+      case 'PUT /admin/api/metalico': {
+        const body = await readBody(req, 256 * 1024);
+        const settings = { ...validateMetalicoSettings(body), savedAt: Date.now() };
+        await kv.put(KV_KEYS.metalico, JSON.stringify(settings));
+        if ((body as { sync?: unknown })?.sync !== true) return json({ ok: true, settings });
+        // Pornește sincronizarea cu setările noi trimise direct (fără întârzierea KV).
+        try {
+          const saved = readSavedFeedCodes(await kv.get(KV_KEYS.bappFeedCodes));
+          await dispatchSync(env, fetchFn, await syncInputs(kv, saved, settings));
+          await kv.put(KV_KEYS.lastDispatch, String(Date.now()), { expirationTtl: 120 });
+          return json({ ok: true, settings, dispatched: true });
+        } catch (e) {
+          return json({ ok: true, settings, dispatched: false, dispatchError: e instanceof Error ? e.message : String(e) });
+        }
+      }
+
       case 'GET /admin/api/auto-sync': {
         const [settings, autoState] = await Promise.all([readAutoSync(kv), readAutoSyncState(kv)]);
         return json({ ...settings, options: AUTO_SYNC_HOURS, state: autoState });
@@ -287,7 +316,7 @@ export async function handleAdmin(
         // Lista /date-tehnice.xml pleacă odată cu comanda: aici scrierea e vizibilă imediat,
         // dar la serverul GitHub ar putea ajunge prin KV cu până la ~60 s întârziere.
         const saved = readSavedFeedCodes(await kv.get(KV_KEYS.bappFeedCodes));
-        await dispatchSync(env, fetchFn, saved ? await syncInputs(kv, saved) : undefined);
+        await dispatchSync(env, fetchFn, await syncInputs(kv, saved));
         const requestedAt = new Date().toISOString();
         // expirationTtl minim acceptat de KV e 60 de secunde
         await kv.put(KV_KEYS.lastDispatch, String(Date.now()), { expirationTtl: 120 });

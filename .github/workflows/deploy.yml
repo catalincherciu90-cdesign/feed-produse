@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - "src/**"
+      - "data/**"
       - "wrangler.toml"
       - "package.json"
       - "package-lock.json"

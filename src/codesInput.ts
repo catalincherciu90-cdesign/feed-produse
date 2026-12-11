@@ -5,9 +5,12 @@
  * Format: "gz:" + base64(gzip(JSON { savedAt, codes, categories })). Merge în Worker și în Node 22.
  */
 import { readAdded, type SavedFeedCodes } from './bapp';
+import { readMetalicoSettings, type MetalicoSettings } from './metalico';
 
 export interface CodesPayload extends SavedFeedCodes {
   categories?: Record<string, string>;
+  /** setările feed-ului Metalico (din tab-ul „Feed Metalico”) */
+  metalico?: MetalicoSettings;
 }
 
 /** GitHub acceptă cel mult 65.535 de caractere pentru toate inputurile; păstrăm loc pentru restul. */
@@ -44,7 +47,7 @@ export async function decodeCodesInput(text: string | undefined): Promise<CodesP
   if (!t) return null;
   if (!t.startsWith('gz:')) throw new Error('format necunoscut pentru lista de coduri primită');
   const json = new TextDecoder().decode(await pipe(fromBase64(t.slice(3)), new DecompressionStream('gzip')));
-  const v = JSON.parse(json) as { savedAt?: unknown; codes?: unknown; categories?: unknown; added?: unknown };
+  const v = JSON.parse(json) as { savedAt?: unknown; codes?: unknown; categories?: unknown; added?: unknown; metalico?: unknown };
   if (!Array.isArray(v.codes)) throw new Error('lista de coduri primită nu e validă');
   const out: CodesPayload = {
     savedAt: typeof v.savedAt === 'number' ? v.savedAt : 0,
@@ -56,5 +59,6 @@ export async function decodeCodesInput(text: string | undefined): Promise<CodesP
     out.categories = {};
     for (const [k, c] of Object.entries(v.categories as Record<string, unknown>)) if (typeof c === 'string') out.categories[k] = c;
   }
+  if (v.metalico && typeof v.metalico === 'object') out.metalico = readMetalicoSettings(JSON.stringify(v.metalico));
   return out;
 }

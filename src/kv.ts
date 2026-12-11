@@ -26,6 +26,7 @@ export const KV_KEYS = {
   siteMediaHash: 'site:mediaHash',
   bappFeedCodes: 'admin:bapp-feed-codes', // codurile alese pentru /date-tehnice.xml
   bappProductCategories: 'admin:bapp-product-categories', // categoria aleasă pe produs (cod -> categorie)
+  metalico: 'admin:metalico', // feed Metalico: pornit/oprit, prefix, produse scoase, categorii pe familie
   techFeed: 'feed:date-tehnice.xml', // feed XML cu date tehnice și poze pentru importul în Teamshare
 } as const;
 

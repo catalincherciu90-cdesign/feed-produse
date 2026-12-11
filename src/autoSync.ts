@@ -93,7 +93,7 @@ export async function runAutoSync(
   const tryAt = new Date(now).toISOString();
   try {
     const saved = readSavedFeedCodes(await kv.get(KV_KEYS.bappFeedCodes));
-    await dispatchSync(env, fetchFn, saved ? await syncInputs(kv, saved) : undefined);
+    await dispatchSync(env, fetchFn, await syncInputs(kv, saved));
     await kv.put(KV_KEYS.autoSyncState, JSON.stringify({ lastAt: tryAt, lastTryAt: tryAt } satisfies AutoSyncState));
     return 'started';
   } catch (e) {

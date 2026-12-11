@@ -209,7 +209,9 @@ describe('salvarea listei /date-tehnice.xml pornește sincronizarea cu lista inc
     expect(res.dispatched).toBe(true);
     const body = JSON.parse((f.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
     expect(body.inputs.feed_codes_saved_at).toBe(String(res.savedAt));
-    expect(await decodeCodesInput(body.inputs.feed_codes)).toEqual({ savedAt: res.savedAt, codes: ['BR-1', 'BR-2'], added: { 'BR-1': res.savedAt, 'BR-2': res.savedAt }, categories: { 'BR-1': 'Cat A', 'BR-X': 'Alta' } });
+    const sent = await decodeCodesInput(body.inputs.feed_codes);
+    expect(sent).toMatchObject({ savedAt: res.savedAt, codes: ['BR-1', 'BR-2'], added: { 'BR-1': res.savedAt, 'BR-2': res.savedAt }, categories: { 'BR-1': 'Cat A', 'BR-X': 'Alta' } });
+    expect(sent?.metalico).toMatchObject({ enabled: false }); // setările Metalico pleacă și ele (implicit oprit)
   });
 
   it('trimite categoria pusă pe codul din feed (BR-…) chiar dacă în listă e scris codul Braytron', async () => {
@@ -391,5 +393,37 @@ describe('API categorii pe produs', () => {
     const r = await call('PUT', '/admin/api/bapp-product-categories', { categories: { N1: 'Cat A', N2: '' } });
     expect(await r.json()).toEqual({ ok: true, count: 1 });
     expect(JSON.parse(kv.store.get(KV_KEYS.bappProductCategories)!)).toEqual({ N1: 'Cat A' });
+  });
+});
+
+describe('tab-ul Feed Metalico', () => {
+  it('întoarce produsele și setările implicite (oprit)', async () => {
+    const { call } = setup();
+    const res = await call('GET', '/admin/api/metalico');
+    const d = (await res.json()) as { settings: { enabled: boolean; prefix: string }; products: { c: string }[]; example: string };
+    expect(d.settings).toMatchObject({ enabled: false, prefix: 'MT-' });
+    expect(d.products.length).toBeGreaterThan(1500);
+    expect(d.example).toBe('MT-FPK-405-06-PG');
+  });
+
+  it('salvează setările și pornește sincronizarea cu ele incluse, chiar fără listă Braytron', async () => {
+    const kv = new FakeKV();
+    const env = { FEED_KV: kv as unknown as KVNamespace, ADMIN_TOKEN: TOKEN, GH_DISPATCH_TOKEN: 'gh', GH_REPO: 'o/r', GH_WORKFLOW: 'sync.yml', GH_REF: 'main' };
+    const url = new URL('https://x.workers.dev/admin/api/metalico');
+    const body = { enabled: true, prefix: 'MT-', excluded: ['FPK 405 06 PG'], categories: { Profile: 'Profile metalice' }, sync: true };
+    const req = new Request(url, { method: 'PUT', headers: { Authorization: `Bearer ${TOKEN}` }, body: JSON.stringify(body) });
+    const f = vi.fn(async () => new Response(null, { status: 204 }));
+    const res = (await (await handleAdmin(req, env, url, f as unknown as typeof fetch))!.json()) as { dispatched: boolean };
+    expect(res.dispatched).toBe(true);
+    expect(JSON.parse(kv.store.get(KV_KEYS.metalico)!)).toMatchObject({ enabled: true, excluded: ['FPK 405 06 PG'], categories: { Profile: 'Profile metalice' } });
+    const sent = JSON.parse((f.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
+    expect(sent.inputs.feed_codes_saved_at).toBeUndefined(); // nicio listă Braytron: sincronizarea nu așteaptă una
+    expect((await decodeCodesInput(sent.inputs.feed_codes))?.metalico).toMatchObject({ enabled: true, prefix: 'MT-' });
+  });
+
+  it('respinge un cod Metalico necunoscut', async () => {
+    const { call } = setup();
+    const res = await call('PUT', '/admin/api/metalico', { enabled: true, excluded: ['XYZ'] });
+    expect(res.status).toBe(400);
   });
 });

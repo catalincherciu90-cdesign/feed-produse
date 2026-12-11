@@ -142,6 +142,7 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
         <button data-tab="tech">Date tehnice</button>
         <button data-tab="media">Poze și fișe</button>
         <button data-tab="site">Poze site</button>
+        <button data-tab="metalico">Feed Metalico</button>
       </nav>
       <div class="spacer"></div>
       <button class="btn primary" id="sync" title="Citește feed-ul acum și actualizează CEL și clienții">Sincronizează acum</button>
@@ -288,6 +289,39 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
         </div>
         <div id="site-info" class="muted small" style="margin-bottom:8px"></div>
         <div id="site-list"></div>
+      </div>
+    </section>
+    <section id="tab-metalico" class="hidden">
+      <div class="card">
+        <h2>Feed Metalico</h2>
+        <p class="muted small">Jgheaburi de cabluri și accesorii Metalico, extrase din catalogul și fișa generală PDF ale producătorului (fără prețuri, fără poze). Produsele pornite intră în același feed cu datele tehnice Braytron.</p>
+        <p id="met-info" class="small">Se încarcă…</p>
+        <label style="display:flex;align-items:center;gap:8px;font-weight:600;margin:6px 0"><input type="checkbox" id="met-enabled" style="width:auto;margin:0"> Trimite produsele Metalico în /date-tehnice.xml</label>
+        <div class="toolbar" style="margin-top:10px">
+          <div class="field"><label for="met-prefix">Prefixul codului pe site</label><input id="met-prefix" type="text" maxlength="10" style="width:110px"></div>
+          <div class="grow small muted" id="met-example" style="align-self:end"></div>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <button class="btn primary" type="button" id="met-save">Salvează și sincronizează</button>
+          <span id="met-dirty" class="small"></span>
+        </div>
+        <p class="help">În feed, fiecare produs are: cod (prefix + codul Metalico), denumire, producător, cod furnizor, tip produs, caracteristicile pe coloanele Teamshare, greutate și o descriere cu toate caracteristicile. Fără preț și fără stoc: le pui pe site separat.</p>
+      </div>
+      <details class="card" id="met-cats-box" open>
+        <summary><strong>Categoria pe site, pentru fiecare familie</strong></summary>
+        <p class="help">Fără categorie, Teamshare creează produsul necategorisit. Alege categoria înainte de primul import.</p>
+        <div id="met-cats" style="margin-top:10px"></div>
+      </details>
+      <div class="card">
+        <h2>Produse</h2>
+        <div class="toolbar">
+          <div class="grow"><label for="met-q">Caută după cod sau nume (mai multe coduri: separă-le prin virgulă)</label><input id="met-q" type="search" placeholder="ex. FPK 405 06 PG, KA90 410 08 PG"></div>
+          <div class="field"><label for="met-fam">Familie</label><select id="met-fam"><option value="">Toate</option></select></div>
+          <div class="field"><label for="met-show">Arată</label>
+            <select id="met-show"><option value="">Toate</option><option value="in">Doar în feed</option><option value="out">Doar scoase</option></select></div>
+        </div>
+        <div id="met-list-info" class="muted small" style="margin-bottom:8px"></div>
+        <div id="met-list"></div>
       </div>
     </section>
   </main>
@@ -473,9 +507,10 @@ function pollSync() {
         state.syncing = null; syncButton('Sincronizează acum', false);
         return load(false).then(function () {
           var tf = st.techFeed;
-          var extra = tf ? ' Feed date tehnice: ' + fmtNum(tf.products) + ' produse din ' + fmtNum(tf.codes) + ' coduri' + (tf.missing ? ' (' + fmtNum(tf.missing) + ' negăsite la Braytron)' : '') + '.' : '';
+          var extra = tf ? ' Feed date tehnice: ' + fmtNum(tf.products) + ' produse din ' + fmtNum(tf.codes) + ' coduri' + (tf.missing ? ' (' + fmtNum(tf.missing) + ' negăsite la Braytron)' : '') + (tf.metalico ? ' + ' + fmtNum(tf.metalico) + ' Metalico' : '') + '.' : '';
           toast((st.ok ? 'Sincronizare terminată cu succes.' : 'Sincronizarea s-a terminat cu erori. Vezi tab-ul Status.') + extra);
           if (!$('tab-tech').classList.contains('hidden')) { renderTechFeedInfo(); }
+          if (!$('tab-metalico').classList.contains('hidden')) { renderMetInfo(); }
         });
       }
       pollSync();
@@ -493,6 +528,7 @@ function load(fromLogin) {
     if (!$('tab-tech').classList.contains('hidden')) loadTech(true);
     if (!$('tab-media').classList.contains('hidden')) loadTech(true).then(renderMedia);
     if (!$('tab-site').classList.contains('hidden')) loadSiteMedia(true);
+    if (!$('tab-metalico').classList.contains('hidden') && !met.dirty) loadMetalico(true);
     return loadProducts(0);
   }).catch(function (e) {
     if (e.status === 401) { store(false, ''); showLogin(fromLogin ? 'Token greșit' : ''); }
@@ -547,8 +583,9 @@ function showTab(name) {
   Array.prototype.forEach.call(document.querySelectorAll('#tabs button'), function (b) {
     if (b.getAttribute('data-tab') === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
-  ['status', 'products', 'settings', 'overrides', 'tech', 'media', 'site'].forEach(function (t) { $('tab-' + t).classList.toggle('hidden', t !== name); });
+  ['status', 'products', 'settings', 'overrides', 'tech', 'media', 'site', 'metalico'].forEach(function (t) { $('tab-' + t).classList.toggle('hidden', t !== name); });
   if (name === 'site') loadSiteMedia();
+  if (name === 'metalico') loadMetalico();
   if (name === 'tech') loadTech();
   if (name === 'media') loadTech().then(renderMedia);
   try { history.replaceState(null, '', '#' + name); } catch (e) {}
@@ -1865,9 +1902,170 @@ function resetMapping() {
   }).catch(function (e) { toast('Eroare: ' + e.message); });
 }
 
+// ---------- Tab „Feed Metalico” ----------
+var met = { data: null, loading: null, settings: null, dirty: false, limit: 100 };
+function metCode(c) { return (met.settings.prefix || '') + String(c).trim().replace(/\s+/g, '-'); }
+function loadMetalico(force) {
+  if (!state.token) return Promise.resolve();
+  if (met.loading) return met.loading;
+  if (met.data && !force) { renderMetalico(); return Promise.resolve(); }
+  $('met-info').textContent = 'Se încarcă produsele Metalico…';
+  // categoriile site-ului vin cu datele Braytron (tab-ul Date tehnice); fără ele, căsuța de categorie e goală
+  met.loading = Promise.all([api('GET', 'metalico'), loadTech().catch(function () {})]).then(function (res) {
+    met.data = res[0];
+    met.settings = JSON.parse(JSON.stringify(res[0].settings));
+    met.dirty = false;
+    var fams = {}; met.data.products.forEach(function (p) { fams[p.f] = (fams[p.f] || 0) + 1; });
+    met.families = Object.keys(fams).sort(function (a, b) { return fams[b] - fams[a]; }).map(function (f) { return { name: f, count: fams[f] }; });
+    var sel = $('met-fam'); clear(sel);
+    sel.appendChild(el('option', { value: '', text: 'Toate (' + fmtNum(met.data.products.length) + ')' }));
+    met.families.forEach(function (f) { sel.appendChild(el('option', { value: f.name, text: f.name + ' (' + fmtNum(f.count) + ')' })); });
+    renderMetalico();
+  }).catch(function (e) { $('met-info').textContent = 'Eroare: ' + e.message; })
+    .then(function () { met.loading = null; });
+  return met.loading;
+}
+function metExcluded() { var s = {}; (met.settings.excluded || []).forEach(function (c) { s[c] = true; }); return s; }
+function metSetDirty() {
+  met.dirty = true;
+  var d = $('met-dirty'); d.textContent = 'Modificări nesalvate'; d.style.color = 'var(--warn)';
+  renderMetInfo();
+}
+function renderMetInfo() {
+  if (!met.data) return;
+  var root = $('met-info'); clear(root);
+  var total = met.data.products.length, out = (met.settings.excluded || []).length;
+  var noCat = met.families.filter(function (f) { return !met.settings.categories[f.name]; }).length;
+  root.appendChild(badge(met.settings.enabled ? ['pornit', 'b-ok'] : ['oprit', 'b-muted']));
+  root.appendChild(document.createTextNode(' ' + fmtNum(total) + ' produse Metalico · ' + (met.settings.enabled ? fmtNum(total - out) + ' intră în feed' : 'niciunul în feed cât timp e oprit (' + fmtNum(total - out) + ' bifate)') + (out ? ', ' + fmtNum(out) + ' scoase' : '') +
+    ' · ' + (noCat ? noCat + ' familii fără categorie' : 'toate familiile au categorie') + ' · Link: '));
+  root.appendChild(el('a', { href: FEED_ORIGIN + '/date-tehnice.xml', target: '_blank', rel: 'noopener', text: FEED_ORIGIN + '/date-tehnice.xml' }));
+  var st = state.overview && state.overview.status && state.overview.status.techFeed;
+  if (st) root.appendChild(document.createTextNode(' · la ultima sincronizare: ' + fmtNum(st.metalico || 0) + ' produse Metalico în feed'));
+  $('met-example').textContent = 'Exemplu: ' + met.data.products[0].c + ' → ' + metCode(met.data.products[0].c);
+}
+function renderMetalico() {
+  if (!met.data) return;
+  $('met-enabled').checked = !!met.settings.enabled;
+  $('met-prefix').value = met.settings.prefix || '';
+  renderMetInfo(); renderMetCats(); renderMetList();
+}
+function renderMetCats() {
+  var root = $('met-cats'); clear(root);
+  var rows = met.families.map(function (f) {
+    var cur = met.settings.categories[f.name] || '';
+    var pick = categoryPicker(cur, 'alege categoria', function (v) {
+      if (v) met.settings.categories[f.name] = v; else delete met.settings.categories[f.name];
+      metSetDirty(); renderMetCats();
+    });
+    return el('tr', null, [
+      el('td', { 'data-label': 'Familie' }, [el('strong', { text: f.name })]),
+      el('td', { class: 'num', 'data-label': 'Produse' }, [fmtNum(f.count)]),
+      el('td', { 'data-label': 'Categorie pe site', style: 'min-width:260px' }, [pick, cur ? null : el('div', { style: 'margin-top:3px' }, [badge(['fără categorie', 'b-warn'])])])
+    ]);
+  });
+  root.appendChild(el('div', { class: 'table-wrap' }, [el('table', { class: 'cards' }, [
+    el('thead', null, [el('tr', null, [el('th', { text: 'Familie' }), el('th', { class: 'num', text: 'Produse' }), el('th', { text: 'Categorie pe site' })])]),
+    el('tbody', null, rows)
+  ])]));
+}
+function metSpecs(p) {
+  var v = p.v || {}, parts = [];
+  var add = function (k, f) { if (v[k]) parts.push(f(v[k])); };
+  add('Înălțime laterală', function (x) { return x; });
+  add('Lățime (mm)', function (x) { return 'lățime ' + x + ' mm'; });
+  add('Lungime (mm)', function (x) { return 'lungime ' + x + ' mm'; });
+  add('Grosime (mm)', function (x) { return 'grosime ' + x + ' mm'; });
+  add('Diametru (mm)', function (x) { return 'Ø ' + x + ' mm'; });
+  add('Filet', function (x) { return 'filet ' + x; });
+  add('Material / finisaj', function (x) { return x; });
+  add('Greutate (kg)', function (x) { return x + ' kg'; });
+  add('Buc./ambalaj', function (x) { return x + ' buc/ambalaj'; });
+  return parts.join(' · ');
+}
+function metFiltered() {
+  var fam = $('met-fam').value, show = $('met-show').value, ex = metExcluded();
+  var pool = met.data.products.filter(function (p) {
+    if (fam && p.f !== fam) return false;
+    if (show === 'in' && ex[p.c]) return false;
+    if (show === 'out' && !ex[p.c]) return false;
+    return true;
+  });
+  var st = searchTerms($('met-q').value);
+  if (!st.terms.length) return { hits: pool, missing: [], multi: false };
+  var res = multiSearch(pool, function (p) { return [p.c, metCode(p.c)]; }, function (p) { return normalize(p.c + ' ' + metCode(p.c) + ' ' + p.n + ' ' + p.t); }, st.terms);
+  return { hits: res.hits, missing: res.missing, multi: st.multi };
+}
+function metToggle(codes, include) {
+  var ex = metExcluded();
+  codes.forEach(function (c) { if (include) delete ex[c]; else ex[c] = true; });
+  met.settings.excluded = met.data.products.map(function (p) { return p.c; }).filter(function (c) { return ex[c]; });
+  metSetDirty(); renderMetList();
+}
+function renderMetList() {
+  var root = $('met-list'); clear(root);
+  var info = $('met-list-info'); clear(info);
+  var r = metFiltered(), hits = r.hits, ex = metExcluded();
+  info.appendChild(document.createTextNode(fmtNum(hits.length) + ' produse' + (hits.length > met.limit ? ' · afișez primele ' + fmtNum(met.limit) : '')));
+  if (r.missing.length) info.appendChild(el('span', { style: 'color:var(--bad);margin-left:8px', text: 'Negăsite: ' + r.missing.join(', ') }));
+  if (hits.length) {
+    var codes = hits.map(function (p) { return p.c; });
+    info.appendChild(el('button', { class: 'link small', type: 'button', style: 'margin-left:10px', text: 'Scoate din feed toate cele ' + fmtNum(hits.length), onclick: function () { metToggle(codes, false); } }));
+    info.appendChild(el('button', { class: 'link small', type: 'button', style: 'margin-left:10px', text: 'Pune în feed toate cele ' + fmtNum(hits.length), onclick: function () { metToggle(codes, true); } }));
+  }
+  var rows = hits.slice(0, met.limit).map(function (p) {
+    var inFeed = !ex[p.c];
+    var cb = el('input', { type: 'checkbox', 'aria-label': 'În feed: ' + p.c, style: 'width:auto;margin:0' });
+    cb.checked = inFeed;
+    cb.addEventListener('change', function () { metToggle([p.c], cb.checked); });
+    var cat = met.settings.categories[p.f];
+    return el('tr', { style: inFeed ? null : 'opacity:.55' }, [
+      el('td', { 'data-label': 'În feed' }, [cb]),
+      el('td', { class: 'code', 'data-label': 'Cod pe site' }, [metCode(p.c)]),
+      el('td', { class: 'code', 'data-label': 'Cod Metalico' }, [p.c]),
+      el('td', { 'data-label': 'Denumire' }, [el('div', { text: p.n }), el('div', { class: 'small muted', text: metSpecs(p) })]),
+      el('td', { 'data-label': 'Categorie', class: 'small' }, [el('div', { text: p.f }), cat ? el('div', { class: 'muted', text: '→ ' + cat.replace(/\//g, ' › ') }) : badge(['fără categorie', 'b-warn'])])
+    ]);
+  });
+  if (!rows.length) { root.appendChild(el('p', { class: 'muted small', text: 'Niciun produs pentru filtrul ales.' })); return; }
+  root.appendChild(el('div', { class: 'table-wrap' }, [el('table', { class: 'cards' }, [
+    el('thead', null, [el('tr', null, ['În feed', 'Cod pe site', 'Cod Metalico', 'Denumire și caracteristici', 'Familie / categorie'].map(function (t) { return el('th', { text: t }); }))]),
+    el('tbody', null, rows)
+  ])]));
+  if (hits.length > met.limit) root.appendChild(el('button', { class: 'btn', type: 'button', style: 'margin-top:10px', text: 'Arată încă 100', onclick: function () { met.limit += 100; renderMetList(); } }));
+}
+$('met-enabled').addEventListener('change', function () { if (!met.settings) return; met.settings.enabled = $('met-enabled').checked; metSetDirty(); });
+$('met-prefix').addEventListener('input', function () {
+  if (!met.settings) return;
+  met.settings.prefix = $('met-prefix').value.trim(); metSetDirty(); clearTimeout(met.pt); met.pt = setTimeout(renderMetList, 300);
+});
+$('met-q').addEventListener('input', function () { clearTimeout(met.t); met.limit = 100; met.t = setTimeout(renderMetList, 200); });
+$('met-fam').addEventListener('change', function () { met.limit = 100; renderMetList(); });
+$('met-show').addEventListener('change', function () { met.limit = 100; renderMetList(); });
+$('met-save').addEventListener('click', function () {
+  if (!met.settings) return;
+  if (!/^[A-Za-z0-9-]{0,10}$/.test(met.settings.prefix || '')) { toast('Prefixul poate avea cel mult 10 litere, cifre sau „-”.'); return; }
+  var s = met.settings;
+  if (s.enabled && !met.data.settings.enabled) {
+    var noCat = met.families.filter(function (f) { return !s.categories[f.name]; }).length;
+    var n = met.data.products.length - (s.excluded || []).length;
+    if (!confirm('Pornești feed-ul Metalico: ' + n + ' produse intră în /date-tehnice.xml' + (noCat ? ', iar ' + noCat + ' familii nu au categorie' : '') + '. La următorul import în Teamshare apar pe site. Continui?')) return;
+  }
+  var btn = $('met-save'); btn.disabled = true;
+  var prev = state.overview && state.overview.status ? state.overview.status.startedAt : null;
+  api('PUT', 'metalico', { enabled: s.enabled, prefix: s.prefix, excluded: s.excluded, categories: s.categories, sync: true }).then(function (r) {
+    met.data.settings = r.settings; met.settings = JSON.parse(JSON.stringify(r.settings)); met.dirty = false;
+    var d = $('met-dirty'); d.textContent = 'Salvat'; d.style.color = 'var(--ok)';
+    if (r.dispatched) { toast('Salvat. Sincronizarea a pornit; feed-ul se actualizează în câteva minute.'); watchSync(prev); }
+    else toast('Salvat, dar sincronizarea nu a pornit' + (r.dispatchError ? ': ' + r.dispatchError : '') + '. Apasă „Sincronizează acum”.');
+    renderMetalico();
+  }).catch(function (e) { toast('Eroare: ' + e.message); }).then(function () { btn.disabled = false; });
+});
+window.addEventListener('beforeunload', function (e) { if (met.dirty) { e.preventDefault(); e.returnValue = ''; } });
+
 // ---------- start ----------
 var initial = (location.hash || '').replace('#', '');
-if (['status', 'products', 'settings', 'overrides', 'tech', 'media', 'site'].indexOf(initial) >= 0) showTab(initial);
+if (['status', 'products', 'settings', 'overrides', 'tech', 'media', 'site', 'metalico'].indexOf(initial) >= 0) showTab(initial);
 state.token = store(true);
 if (state.token) load(false).catch(function () {}); else showLogin();
 })();
